@@ -1,6 +1,8 @@
 import os
 import json
 import webbrowser
+from datetime import datetime
+from zoneinfo import ZoneInfo
 import yfinance as yf
 import pandas as pd
 import numpy as np
@@ -461,7 +463,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 <script>
 const data = __BORSA_JSON_DATA__;
 
-document.getElementById("sub-info").textContent = `Strumento: ${data.ticker} • Aggiornato al: ${data.updated_at}`;
+document.getElementById("sub-info").textContent = `Strumento: ${data.ticker} • Dati al: ${data.updated_at} • Generato: ${data.generated_at} (IT)`;
 const badge = document.getElementById("pos-badge");
 if (data.posizione === 1) { badge.textContent = "POSIZIONE ATTUALE: LONG (+1)"; badge.className = "badge long"; }
 else if (data.posizione === -1) { badge.textContent = "POSIZIONE ATTUALE: SHORT (-1)"; badge.className = "badge short"; }
@@ -750,6 +752,7 @@ def esporta_tutto(df: pd.DataFrame):
     payload = {
         "ticker": TICKER,
         "updated_at": df.index[-1].strftime("%Y-%m-%d"),
+        "generated_at": datetime.now(ZoneInfo("Europe/Rome")).strftime("%Y-%m-%d %H:%M"),
         "close": round(prezzo_rif, 2),
         "atr": round(atr, 2),
         "posizione": int(ultimo["Posizione"]),
