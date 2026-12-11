@@ -259,6 +259,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>FTSE MIB — Analisi Ciclica Indice & Inverso</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
   <style>
     :root {
       --bg: #0f172a;
@@ -348,6 +349,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     }
     .toggle-btn.active { color: var(--text); border-color: var(--blue); background: rgba(56,189,248,0.12); }
     .canvas-wrap { position: relative; height: 320px; width: 100%; }
+    .candle-wrap { position: relative; height: 390px; width: 100%; }
+    .vol-note { font-size: 0.78rem; color: var(--amber); margin-top: 8px; display: none; }
     .canvas-wrap-sm { position: relative; height: 230px; width: 100%; }
 
     .table-wrap { overflow-x: auto; }
@@ -357,6 +360,55 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       font-variant-numeric: tabular-nums;
     }
     table.signals th { color: var(--muted); font-weight: 600; font-size: 0.78rem; text-transform: uppercase; }
+
+    .sim-box {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 10px; padding: 16px; margin-bottom: 20px;
+    }
+    .sim-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 12px; margin-top: 12px; margin-bottom: 14px;
+    }
+    .sim-field label {
+      display: block; color: var(--muted); font-size: 0.76rem;
+      text-transform: uppercase; letter-spacing: 0.03em; margin-bottom: 4px;
+    }
+    .sim-field input, .sim-field select {
+      width: 100%; background: var(--bg); color: var(--text);
+      border: 1px solid var(--border); border-radius: 7px; padding: 8px 10px;
+      font-size: 0.9rem; font-variant-numeric: tabular-nums;
+    }
+    .sim-field input:focus, .sim-field select:focus {
+      outline: none; border-color: var(--blue);
+    }
+    .sim-actions {
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px;
+    }
+    .btn-primary {
+      background: var(--blue); color: #081226; font-weight: 700;
+      border: none; border-radius: 7px; padding: 8px 14px; font-size: 0.84rem; cursor: pointer;
+    }
+    .btn-secondary {
+      background: var(--bg); color: var(--text); font-weight: 600;
+      border: 1px solid var(--border); border-radius: 7px; padding: 8px 12px; font-size: 0.84rem; cursor: pointer;
+    }
+    .btn-danger {
+      background: rgba(239,68,68,0.12); color: #fca5a5; font-weight: 600;
+      border: 1px solid rgba(239,68,68,0.35); border-radius: 7px; padding: 8px 12px; font-size: 0.84rem; cursor: pointer;
+    }
+    .sim-summary {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px; background: var(--panel-alt); border: 1px solid var(--border);
+      border-radius: 8px; padding: 12px; margin-bottom: 14px;
+    }
+    .sim-stat-label { color: var(--muted); font-size: 0.74rem; text-transform: uppercase; }
+    .sim-stat-val { font-size: 1.15rem; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+    .del-btn {
+      background: transparent; color: var(--muted); border: 1px solid var(--border);
+      border-radius: 5px; padding: 2px 7px; font-size: 0.76rem; cursor: pointer;
+    }
+    .del-btn:hover { color: var(--red); border-color: var(--red); }
+
     .sig-pill {
       padding: 3px 8px; border-radius: 5px; font-weight: 700; font-size: 0.76rem; display: inline-block;
     }
@@ -401,6 +453,83 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 
   <div class="cycles-grid" id="cycles-container"></div>
 
+
+  <div class="sim-box" id="sim-section">
+    <div class="chart-header">
+      <h2>Simulatore Ingressi Personali (LONG / SHORT) & Performance</h2>
+      <div class="legend-hint" id="sim-comm-hint">Commissioni considerate: 0.10% ingresso + 0.10% uscita</div>
+    </div>
+
+    <div class="sim-grid">
+      <div class="sim-field">
+        <label for="sim-side">Direzione</label>
+        <select id="sim-side">
+          <option value="LONG">LONG (Rialzo)</option>
+          <option value="SHORT">SHORT (Ribasso)</option>
+        </select>
+      </div>
+      <div class="sim-field">
+        <label for="sim-entry">Prezzo Ingresso (pt)</label>
+        <input type="number" step="0.01" id="sim-entry" />
+      </div>
+      <div class="sim-field">
+        <label for="sim-exit">Prezzo Uscita / Attuale (pt)</label>
+        <input type="number" step="0.01" id="sim-exit" />
+      </div>
+      <div class="sim-field">
+        <label for="sim-stop">Stop Loss Rif. (pt)</label>
+        <input type="number" step="0.01" id="sim-stop" />
+      </div>
+      <div class="sim-field">
+        <label for="sim-capital">Capitale Allocato (€)</label>
+        <input type="number" step="100" min="100" id="sim-capital" value="10000" />
+      </div>
+    </div>
+
+    <div class="sim-actions">
+      <button type="button" class="btn-primary" id="btn-add-sim">+ Aggiungi alla simulazione</button>
+      <button type="button" class="btn-secondary" id="btn-sync-close">Usa ultimo prezzo (Chiusura)</button>
+      <button type="button" class="btn-danger" id="btn-clear-sim">Svuota lista</button>
+    </div>
+
+    <div class="sim-summary">
+      <div>
+        <div class="sim-stat-label">Performance Operazione Attuale</div>
+        <div class="sim-stat-val" id="sim-curr-perf">—</div>
+      </div>
+      <div>
+        <div class="sim-stat-label">Punti / Rischio Stop</div>
+        <div class="sim-stat-val" id="sim-curr-pts">—</div>
+      </div>
+      <div>
+        <div class="sim-stat-label">Totale Salvato (€ / %)</div>
+        <div class="sim-stat-val" id="sim-tot-perf">—</div>
+      </div>
+      <div>
+        <div class="sim-stat-label">Dettaglio Long / Short</div>
+        <div class="sim-stat-val" id="sim-tot-split">—</div>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table class="signals">
+        <thead>
+          <tr>
+            <th>Dir.</th>
+            <th>Ingresso</th>
+            <th>Uscita</th>
+            <th>Stop</th>
+            <th>Punti</th>
+            <th>Perf. Netta %</th>
+            <th>P&L Netto (€)</th>
+            <th>Azioni</th>
+          </tr>
+        </thead>
+        <tbody id="sim-body"></tbody>
+      </table>
+    </div>
+  </div>
+
   <div class="two-col">
     <div class="card plan-box">
       <h3><span style="color:var(--green);">▲</span> Piano Operativo LONG (Partenza Rialzo Indice)</h3>
@@ -414,10 +543,11 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 
   <div class="chart-box">
     <div class="chart-header">
-      <h2>1. Grafico INDICE (Minimi) — FTSE MIB & Segnali Operativi</h2>
-      <div class="legend-hint">Scala dritta: ▲ partenza rialzo indice • ▼ partenza ribasso indice</div>
+      <h2>1. Grafico INDICE (Candele OHLC & Volumi) — FTSE MIB & Segnali Operativi</h2>
+      <div class="legend-hint">Candele giornaliere + volumi • ▲ ingresso LONG • ▼ ingresso SHORT • ● uscita/stop</div>
     </div>
-    <div class="canvas-wrap"><canvas id="priceChart"></canvas></div>
+    <div class="candle-wrap" id="candleChart"></div>
+    <div class="vol-note" id="vol-note">Nota: Yahoo Finance riporta volume 0 o non disponibile per questo indice su alcune sedute.</div>
   </div>
 
   <div class="chart-box">
@@ -518,48 +648,91 @@ document.getElementById("table-short").innerHTML = `
 `;
 
 const labels = data.serie.map(r => r.date);
-const closes = data.serie.map(r => r.close);
 const highs = data.serie.map(r => r.high);
 
-const buyPts = data.serie.map(r => r.segnale === "BUY_LONG" ? r.close : null);
-const sellPts = data.serie.map(r => r.segnale === "SELL_SHORT" ? r.close : null);
-const exitPts = data.serie.map(r => ["EXIT_LONG", "STOP_LONG", "COVER_SHORT", "STOP_SHORT"].includes(r.segnale) ? r.close : null);
+const candleContainer = document.getElementById("candleChart");
+const hasValidVolumes = data.serie.some(r => (r.volume || 0) > 0);
+if (!hasValidVolumes) {
+  document.getElementById("vol-note").style.display = "block";
+}
 
-new Chart(document.getElementById("priceChart"), {
-  type: "line",
-  data: {
-    labels,
-    datasets: [
-      { label: "FTSE MIB (Chiusura)", data: closes, borderColor: "#e2e8f0", borderWidth: 1.8, pointRadius: 0, tension: 0.1 },
-      { label: "INGRESSO LONG", data: buyPts, borderColor: "#22c55e", backgroundColor: "#22c55e", pointStyle: "triangle", pointRadius: 10, pointHoverRadius: 12, showLine: false },
-      { label: "INGRESSO SHORT", data: sellPts, borderColor: "#ef4444", backgroundColor: "#ef4444", pointStyle: "triangle", rotation: 180, pointRadius: 10, pointHoverRadius: 12, showLine: false },
-      { label: "USCITA / STOP", data: exitPts, borderColor: "#f59e0b", backgroundColor: "#f59e0b", pointStyle: "rectRot", pointRadius: 6, showLine: false }
-    ]
+const lwChart = LightweightCharts.createChart(candleContainer, {
+  width: candleContainer.clientWidth,
+  height: 390,
+  layout: {
+    background: { type: "solid", color: "#1e293b" },
+    textColor: "#cbd5e1",
   },
-  options: {
-    responsive: true, maintainAspectRatio: false,
-    interaction: { mode: "index", intersect: false },
-    plugins: {
-      legend: { labels: { color: "#cbd5e1", usePointStyle: true } },
-      tooltip: {
-        callbacks: {
-          afterBody(items) {
-            const idx = items[0]?.dataIndex;
-            if (idx === undefined) return "";
-            const row = data.serie[idx];
-            if (row.segnale === "BUY_LONG") return `>> INGRESSO LONG (Partenza Rialzo Indice) a ${row.close} pt`;
-            if (row.segnale === "SELL_SHORT") return `>> INGRESSO SHORT (Partenza Ribasso Indice) a ${row.close} pt`;
-            if (row.segnale) return `>> SEGNALE: ${row.segnale} a ${row.close} pt`;
-            return "";
-          }
-        }
-      }
+  grid: {
+    vertLines: { color: "rgba(51, 65, 85, 0.45)" },
+    horzLines: { color: "rgba(51, 65, 85, 0.45)" },
+  },
+  rightPriceScale: {
+    borderColor: "#334155",
+    scaleMargins: {
+      top: 0.08,
+      bottom: hasValidVolumes ? 0.26 : 0.08,
     },
-    scales: {
-      x: { ticks: { color: "#94a3b8", maxTicksLimit: 12 }, grid: { color: "rgba(51,65,85,0.4)" } },
-      y: { ticks: { color: "#94a3b8" }, grid: { color: "rgba(51,65,85,0.4)" } }
-    }
+  },
+  timeScale: {
+    borderColor: "#334155",
+    timeVisible: false,
+  },
+  crosshair: {
+    mode: LightweightCharts.CrosshairMode.Normal,
+  },
+});
+
+const candleSeries = lwChart.addCandlestickSeries({
+  upColor: "#22c55e",
+  downColor: "#ef4444",
+  borderVisible: false,
+  wickUpColor: "#22c55e",
+  wickDownColor: "#ef4444",
+});
+
+candleSeries.setData(
+  data.serie.map(r => ({
+    time: r.date,
+    open: r.open,
+    high: r.high,
+    low: r.low,
+    close: r.close,
+  }))
+);
+
+const markers = [];
+data.serie.forEach(r => {
+  if (r.segnale === "BUY_LONG") {
+    markers.push({ time: r.date, position: "belowBar", color: "#22c55e", shape: "arrowUp", text: "LONG" });
+  } else if (r.segnale === "SELL_SHORT") {
+    markers.push({ time: r.date, position: "aboveBar", color: "#ef4444", shape: "arrowDown", text: "SHORT" });
+  } else if (["EXIT_LONG", "STOP_LONG", "COVER_SHORT", "STOP_SHORT"].includes(r.segnale)) {
+    markers.push({ time: r.date, position: "aboveBar", color: "#f59e0b", shape: "circle", text: r.segnale });
   }
+});
+candleSeries.setMarkers(markers);
+
+if (hasValidVolumes) {
+  const volumeSeries = lwChart.addHistogramSeries({
+    priceFormat: { type: "volume" },
+    priceScaleId: "",
+  });
+  volumeSeries.priceScale().applyOptions({
+    scaleMargins: { top: 0.78, bottom: 0 },
+  });
+  volumeSeries.setData(
+    data.serie.map(r => ({
+      time: r.date,
+      value: r.volume || 0,
+      color: r.close >= r.open ? "rgba(34, 197, 94, 0.42)" : "rgba(239, 68, 68, 0.42)",
+    }))
+  );
+}
+
+lwChart.timeScale().fitContent();
+window.addEventListener("resize", () => {
+  lwChart.applyOptions({ width: candleContainer.clientWidth });
 });
 
 const invUpPts = data.serie.map(r => r.segnale_inv === "INV_RIALZO" ? r.high : null);
@@ -655,6 +828,165 @@ cycleDefs.forEach((c, idx) => {
   togglesDiv.appendChild(btn);
 });
 
+
+const commRate = (data.commissione_pct || 0.001);
+document.getElementById("sim-comm-hint").textContent =
+  `Commissioni considerate: ${(commRate * 100).toFixed(2)}% ingresso + ${(commRate * 100).toFixed(2)}% uscita`;
+
+const sideEl = document.getElementById("sim-side");
+const entryEl = document.getElementById("sim-entry");
+const exitEl = document.getElementById("sim-exit");
+const stopEl = document.getElementById("sim-stop");
+const capEl = document.getElementById("sim-capital");
+
+function impostaValoriDefault() {
+  entryEl.value = data.close.toFixed(2);
+  exitEl.value = data.close.toFixed(2);
+  const stopSuggerito = sideEl.value === "LONG"
+    ? (data.close - 2.0 * data.atr)
+    : (data.close + 2.0 * data.atr);
+  stopEl.value = stopSuggerito.toFixed(2);
+}
+
+impostaValoriDefault();
+
+sideEl.addEventListener("change", () => {
+  const entryVal = parseFloat(entryEl.value) || data.close;
+  const stopSuggerito = sideEl.value === "LONG"
+    ? (entryVal - 2.0 * data.atr)
+    : (entryVal + 2.0 * data.atr);
+  stopEl.value = stopSuggerito.toFixed(2);
+  aggiornaAnteprimaSim();
+});
+
+document.getElementById("btn-sync-close").addEventListener("click", () => {
+  exitEl.value = data.close.toFixed(2);
+  aggiornaAnteprimaSim();
+});
+
+function calcolaSingolaSim(side, entry, exit, stop, capital) {
+  if (!entry || entry <= 0 || !exit || exit <= 0) return null;
+  const mult = side === "LONG" ? 1 : -1;
+  const punti = (exit - entry) * mult;
+  const lordoPct = ((exit / entry) - 1) * mult * 100;
+  const costiPct = commRate * 2 * 100;
+  const nettoPct = lordoPct - costiPct;
+  const pnlEuro = (capital || 0) * (nettoPct / 100);
+  const riskPts = (stop && stop > 0) ? Math.abs(entry - stop) * mult : null;
+  return { punti, lordoPct, nettoPct, pnlEuro, riskPts };
+}
+
+function aggiornaAnteprimaSim() {
+  const side = sideEl.value;
+  const entry = parseFloat(entryEl.value);
+  const exit = parseFloat(exitEl.value);
+  const stop = parseFloat(stopEl.value);
+  const capital = parseFloat(capEl.value) || 0;
+  const res = calcolaSingolaSim(side, entry, exit, stop, capital);
+
+  const perfEl = document.getElementById("sim-curr-perf");
+  const ptsEl = document.getElementById("sim-curr-pts");
+  if (!res) {
+    perfEl.textContent = "—";
+    ptsEl.textContent = "—";
+    return;
+  }
+  const sign = res.nettoPct >= 0 ? "+" : "";
+  perfEl.textContent = `${sign}${res.nettoPct.toFixed(2)}% (${sign}${res.pnlEuro.toFixed(2)} €)`;
+  perfEl.className = "sim-stat-val " + (res.nettoPct >= 0 ? "pos" : "neg");
+
+  const ptsSign = res.punti >= 0 ? "+" : "";
+  const stopTxt = res.riskPts !== null ? ` • Stop: ${res.riskPts.toFixed(1)} pt` : "";
+  ptsEl.textContent = `${ptsSign}${res.punti.toFixed(2)} pt${stopTxt}`;
+}
+
+[entryEl, exitEl, stopEl, capEl].forEach(el => el.addEventListener("input", aggiornaAnteprimaSim));
+aggiornaAnteprimaSim();
+
+const STORAGE_KEY = "ftsemib_sim_trades_v1";
+let simTrades = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+
+function salvaERenderizzaSim() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(simTrades));
+  const tbody = document.getElementById("sim-body");
+  tbody.innerHTML = "";
+
+  let totEuro = 0;
+  let totCap = 0;
+  let longEuro = 0;
+  let shortEuro = 0;
+
+  simTrades.forEach((t, idx) => {
+    const res = calcolaSingolaSim(t.side, t.entry, t.exit, t.stop, t.capital);
+    if (!res) return;
+    totEuro += res.pnlEuro;
+    totCap += t.capital;
+    if (t.side === "LONG") longEuro += res.pnlEuro;
+    else shortEuro += res.pnlEuro;
+
+    const dirBadge = t.side === "LONG"
+      ? `<span class="sig-pill sig-BUY_LONG">LONG</span>`
+      : `<span class="sig-pill sig-SELL_SHORT">SHORT</span>`;
+    const cls = res.nettoPct >= 0 ? "pos" : "neg";
+    const sgn = res.nettoPct >= 0 ? "+" : "";
+    const ptsSgn = res.punti >= 0 ? "+" : "";
+
+    tbody.innerHTML += `
+      <tr>
+        <td>${dirBadge}</td>
+        <td>${t.entry.toFixed(2)} pt</td>
+        <td>${t.exit.toFixed(2)} pt</td>
+        <td>${t.stop ? t.stop.toFixed(2) + " pt" : "—"}</td>
+        <td class="${cls}">${ptsSgn}${res.punti.toFixed(2)} pt</td>
+        <td class="${cls}">${sgn}${res.nettoPct.toFixed(2)}%</td>
+        <td class="${cls}">${sgn}${res.pnlEuro.toFixed(2)} €</td>
+        <td><button type="button" class="del-btn" onclick="rimuoviSim(${idx})">✕</button></td>
+      </tr>`;
+  });
+
+  if (simTrades.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="8" style="color:var(--muted);text-align:center;">Nessuna operazione simulata salvata. Inserisci i valori sopra e clicca su "+ Aggiungi alla simulazione".</td></tr>`;
+  }
+
+  const totPerfEl = document.getElementById("sim-tot-perf");
+  const totPct = totCap > 0 ? (totEuro / totCap) * 100 : 0;
+  const totSgn = totEuro >= 0 ? "+" : "";
+  totPerfEl.textContent = `${totSgn}${totEuro.toFixed(2)} € (${totSgn}${totPct.toFixed(2)}%)`;
+  totPerfEl.className = "sim-stat-val " + (totEuro >= 0 ? "pos" : "neg");
+
+  document.getElementById("sim-tot-split").textContent =
+    `L: ${longEuro >= 0 ? "+" : ""}${longEuro.toFixed(0)}€ / S: ${shortEuro >= 0 ? "+" : ""}${shortEuro.toFixed(0)}€`;
+}
+
+window.rimuoviSim = function(idx) {
+  simTrades.splice(idx, 1);
+  salvaERenderizzaSim();
+};
+
+document.getElementById("btn-add-sim").addEventListener("click", () => {
+  const entry = parseFloat(entryEl.value);
+  const exit = parseFloat(exitEl.value);
+  const stop = parseFloat(stopEl.value);
+  const capital = parseFloat(capEl.value) || 10000;
+  if (!entry || entry <= 0 || !exit || exit <= 0) return;
+
+  simTrades.unshift({
+    side: sideEl.value,
+    entry,
+    exit,
+    stop: stop && stop > 0 ? stop : null,
+    capital
+  });
+  salvaERenderizzaSim();
+});
+
+document.getElementById("btn-clear-sim").addEventListener("click", () => {
+  simTrades = [];
+  salvaERenderizzaSim();
+});
+
+salvaERenderizzaSim();
+
 const sigRows = data.serie.filter(r => r.segnale).reverse().slice(0, 15);
 const tbody = document.getElementById("signals-body");
 sigRows.forEach(r => {
@@ -727,10 +1059,14 @@ def esporta_tutto(df: pd.DataFrame):
     recent = df.tail(250)
     serie_storica = []
     for idx, row in recent.iterrows():
+        vol_val = 0 if ("Volume" not in row or pd.isna(row["Volume"])) else int(row["Volume"])
         serie_storica.append({
             "date": idx.strftime("%Y-%m-%d"),
-            "close": round(float(row["Close"]), 2),
+            "open": round(float(row["Open"]), 2),
             "high": round(float(row["High"]), 2),
+            "low": round(float(row["Low"]), 2),
+            "close": round(float(row["Close"]), 2),
+            "volume": vol_val,
             "osc_3g": round(float(row["osc_3g"]), 2),
             "vel_3g": round(float(row["vel_3g"]), 2),
             "osc_sett": round(float(row["osc_settimanale"]), 2),
@@ -813,6 +1149,7 @@ def esporta_tutto(df: pd.DataFrame):
             "t1": round(prezzo_rif - ATR_TARGET1_MULT * atr, 2),
             "t2": round(prezzo_rif - ATR_TARGET2_MULT * atr, 2),
         },
+        "commissione_pct": COMMISSIONE_PCT,
         "metriche": {
             "n_long": n_long,
             "n_short": n_short,
